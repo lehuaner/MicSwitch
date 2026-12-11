@@ -43,3 +43,18 @@ dotnet build Sources/MicSwitch/MicSwitch.csproj -c Release
 ```
 
 The executable is written to `Sources/bin/MicSwitch.exe`.
+
+## Installer
+
+The Windows installer is built with Inno Setup 6. It bundles a self-contained
+`win-x64` .NET 6 runtime, so the target machine does not need a separate .NET
+installation.
+
+```powershell
+# From the repository root, with Inno Setup 6 installed:
+powershell -ExecutionPolicy Bypass -File installer/build-installer.ps1
+```
+
+The installer is written to
+`artifacts/installer/MicSwitch-Setup-1.0.253-custom-x64.exe`.
+
