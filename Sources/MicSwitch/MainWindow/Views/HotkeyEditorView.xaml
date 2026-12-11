@@ -13,12 +13,12 @@
                            AcceptsMouseKeys="True">
                 <eye:HotKeyBox.ToolTip>
                     <MultiBinding Converter="{StaticResource StringFormatConverter}"
-                                  ConverterParameter="Hotkey for {0} - Press Backspace, Delete or Escape to reset. Double-click respective keys to assign them as HotKeys">
+                                  ConverterParameter="“{0}”的热键 - 按 Backspace、Delete 或 Escape 重置；双击对应按键可将其指定为热键">
                         <Binding Path="Description"/>
                     </MultiBinding>
                 </eye:HotKeyBox.ToolTip>
             </eye:HotKeyBox>
-            <TextBlock Margin="10,0" Text="or" FontWeight="Bold" />
+            <TextBlock Margin="10,0" Text="或" FontWeight="Bold" />
             <eye:HotKeyBox st:StackPanel.Fill="Fill" 
                            HotKey="{Binding AlternativeKey}" Background="Transparent" 
                            AcceptsTab="False" 
@@ -26,20 +26,20 @@
                            AcceptsMouseKeys="True">
                 <eye:HotKeyBox.ToolTip>
                     <MultiBinding Converter="{StaticResource StringFormatConverter}"
-                                  ConverterParameter="Alternative hotkey for {0} - Press Backspace, Delete or Escape to reset. Double-click respective keys to assign them as HotKeys">
+                                  ConverterParameter="“{0}”的备用热键 - 按 Backspace、Delete 或 Escape 重置；双击对应按键可将其指定为热键">
                         <Binding Path="Description"/>
                     </MultiBinding>
                 </eye:HotKeyBox.ToolTip>
             </eye:HotKeyBox>
             <st:StackPanel Orientation="Vertical" MarginBetweenChildren="2.5">
                 <CheckBox
-                    Content="Suppress"
-                    ToolTip="If enabled other applications will not react to selected hotkeys. May not work for mouse buttons or special keys"
+                    Content="拦截按键"
+                    ToolTip="启用后其他程序将不再响应所选热键；鼠标按键或特殊键可能无效"
                     IsChecked="{Binding SuppressKey, Mode=TwoWay}" />
                 <CheckBox
                     IsEnabled="{Binding HasModifiers, Converter={StaticResource NotConverter}}"
-                    Content="Ignore modifiers"
-                    ToolTip="Ctrl/Alt/Shift state will be ignored for selected hotkeys"
+                    Content="忽略修饰键"
+                    ToolTip="所选热键将忽略 Ctrl/Alt/Shift 状态"
                     IsChecked="{Binding IgnoreModifiers}" />
             </st:StackPanel>
         </st:StackPanel>

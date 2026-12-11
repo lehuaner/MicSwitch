@@ -1,13 +1,13 @@
-﻿using System.Reflection;
+using System.IO;
+using System.Reflection;
 using System.Runtime.Versioning;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.MainWindow.ViewModels;
 using MicSwitch.Modularity;
-using MicSwitch.Prism;
 using MicSwitch.Services;
-using PoeShared.Squirrel.Prism;
-using PoeShared.Squirrel.Updater;
 using Unity.Resolution;
 
 namespace MicSwitch
@@ -22,8 +22,6 @@ namespace MicSwitch
 
         private void InitializeContainer()
         {
-            Container.AddNewExtensionIfNotExists<UpdaterRegistrations>();
-
             Container
                 .RegisterSingleton<IOutputControllerViewModel, OutputControllerViewModel>()
                 .RegisterSingleton<IMicSwitchOverlayViewModel, MicSwitchOverlayViewModel>()
@@ -36,14 +34,6 @@ namespace MicSwitch
             Container
                 .RegisterType<IMMDeviceControllerEx, ComplexMMDeviceController>()
                 .RegisterType<IHotkeyEditorViewModel, HotkeyEditorViewModel>();
-        }
-
-        private void InitializeUpdateSettings()
-        {
-            var updateSourceProvider = Container.Resolve<IUpdateSourceProvider>();
-            Log.Debug($"Reconfiguring {nameof(UpdateSettingsConfig)}, current update source: {updateSourceProvider.UpdateSource}");
-            updateSourceProvider.KnownSources = UpdateSettings.WellKnownUpdateSources;
-            Log.Debug(() => $"Update source provider {updateSourceProvider}, active: {updateSourceProvider.UpdateSource}, known sources: {updateSourceProvider.KnownSources.DumpToString()}");
         }
 
         private void SingleInstanceValidationRoutine(bool retryIfAbandoned)
@@ -100,18 +90,35 @@ namespace MicSwitch
             Environment.Exit(0);
         }
 
+        private static void WriteCrashLog(string source, Exception exception)
+        {
+            try
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "crash.log");
+                File.AppendAllText(
+                    path,
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}{Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
+            }
+            catch
+            {
+                // Never mask the original failure with a logging failure.
+            }
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            DispatcherUnhandledException += (_, args) => WriteCrashLog("DispatcherUnhandledException", args.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+                WriteCrashLog("AppDomain.UnhandledException", args.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (_, args) =>
+                WriteCrashLog("TaskScheduler.UnobservedTaskException", args.Exception);
+
             base.OnStartup(e);
 
             InitializeContainer();
 
             using var sw = new BenchmarkTimer("MainWindow initialization routine", Log);
             Log.Info($"Application startup detected, PID: {Process.GetCurrentProcess().Id}");
-
-            Log.Debug("Resolving squirrel events handler");
-            var squirrelEventsHandler = Container.Resolve<ISquirrelEventsHandler>();
-            Log.Debug(() => $"Resolved squirrel events handler: {squirrelEventsHandler}");
 
             SingleInstanceValidationRoutine(true);
 
@@ -125,8 +132,6 @@ namespace MicSwitch
             }
 
             Log.Debug("Initial configuration loaded");
-
-            InitializeUpdateSettings();
 
             sw.Step("Actualizing configuration format");
             Log.Debug("Initializing config provider");

@@ -1,6 +1,9 @@
-﻿using System.ComponentModel;
+using System;
+using System.ComponentModel;
 using System.Windows;
 using log4net;
+using MicSwitch.MainWindow.ViewModels;
+using MicSwitch.Services;
 
 namespace MicSwitch.MainWindow.Views
 {
@@ -11,6 +14,7 @@ namespace MicSwitch.MainWindow.Views
     {
         private static readonly IFluentLog Log = typeof(MainWindow).PrepareLogger();
         private readonly CompositeDisposable anchors = new();
+        private TrayIconService trayIcon;
 
         public MainWindow(IAppArguments appArguments)
         {
@@ -30,11 +34,29 @@ namespace MicSwitch.MainWindow.Views
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             Log.Debug($"MainWindow loaded");
+            try
+            {
+                Dispatcher.BeginInvoke(
+                    new Action(() =>
+                    {
+                        if (DataContext is MainWindowViewModel viewModel && trayIcon == null)
+                        {
+                            trayIcon = new TrayIconService(viewModel);
+                        }
+                    }),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Failed to create tray icon", ex);
+            }
         }
 
         private void OnClosed(object sender, EventArgs e)
         {
             Log.Debug($"MainWindow closed");
+            trayIcon?.Dispose();
+            trayIcon = null;
             anchors.Dispose();
         }
 

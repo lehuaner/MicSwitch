@@ -1,5 +1,6 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Drawing;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using MaterialDesignColors;
@@ -7,8 +8,8 @@ using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
+using MicSwitch.Services;
 using PoeShared.Audio.Services;
-using PoeShared.Squirrel.Updater;
 using Application = System.Windows.Application;
 using Size = System.Windows.Size;
 
@@ -30,11 +31,14 @@ namespace MicSwitch.MainWindow.ViewModels
         private readonly IAudioNotificationsManager notificationsManager;
         private readonly IWindowViewController viewController;
         private readonly IRandomNumberGenerator rng;
+        private readonly CornerStatusIndicator cornerStatusIndicator;
 
         private readonly IStartupManager startupManager;
         private readonly IAppArguments appArguments;
         private readonly IApplicationAccessor applicationAccessor;
         private readonly ObservableAsPropertyHelper<TwoStateNotification> audioNotificationSource;
+        private readonly string startupTaskName;
+        private readonly string executablePath;
 
         private static readonly Binder<MainWindowViewModel> Binder = new();
 
@@ -57,7 +61,6 @@ namespace MicSwitch.MainWindow.ViewModels
             IWaveOutDeviceSelectorViewModel waveOutDeviceSelector,
             IAudioNotificationsManager audioNotificationsManager,
             IFactory<IAudioNotificationSelectorViewModel> audioSelectorFactory,
-            IApplicationUpdaterViewModel appUpdater,
             [Dependency(WellKnownWindows.MainWindow)] IWindowTracker mainWindowTracker,
             IConfigProvider<MicSwitchConfig> configProvider,
             IConfigProvider<MicSwitchOverlayConfig> overlayConfigProvider,
@@ -80,10 +83,18 @@ namespace MicSwitch.MainWindow.ViewModels
             this.rng = rng;
 
             MicrophoneController = microphoneController.AddTo(Anchors);
-            ApplicationUpdater = appUpdater.AddTo(Anchors);
             OutputController = outputController;
             WaveOutDeviceSelector = waveOutDeviceSelector;
             ImageProvider = imageProvider;
+
+            var initialConfig = configProvider.ActualConfig;
+            CornerIndicatorEnabled = initialConfig.CornerIndicatorEnabled;
+            CornerIndicatorOnlyWhenInUse = initialConfig.CornerIndicatorOnlyWhenInUse;
+            CornerIndicatorSize = initialConfig.CornerIndicatorSize;
+            CornerIndicatorLocked = initialConfig.CornerIndicatorLocked;
+            CornerIndicatorOpacity = initialConfig.CornerIndicatorOpacity;
+
+            cornerStatusIndicator = new CornerStatusIndicator(imageProvider, configProvider).AddTo(Anchors);
             ErrorMonitor = errorMonitor;
             AudioSelectorWhenMuted = audioSelectorFactory.Create().AddTo(Anchors);
             AudioSelectorWhenUnmuted = audioSelectorFactory.Create().AddTo(Anchors);
@@ -92,14 +103,20 @@ namespace MicSwitch.MainWindow.ViewModels
 
             try
             {
+                executablePath = Environment.ProcessPath ?? CurrentProcess.MainModule?.FileName;
+                startupTaskName = $"{appArguments.AppName}{(appArguments.IsDebugMode ? "-debug" : string.Empty)}";
                 var startupManagerArgs = new StartupManagerArgs
                 {
-                    UniqueAppName = $"{appArguments.AppName}{(appArguments.IsDebugMode ? "-debug" : string.Empty)}",
-                    ExecutablePath = appUpdater.LauncherExecutable.FullName,
+                    UniqueAppName = startupTaskName,
+                    ExecutablePath = executablePath,
                     CommandLineArgs = appArguments.StartupArgs,
                     AutostartFlag = appArguments.AutostartFlag
                 };
                 this.startupManager = startupManagerFactory.Create(startupManagerArgs);
+                if (this.startupManager?.IsRegistered == true)
+                {
+                    StartupShortcutService.Ensure(startupTaskName, executablePath);
+                }
                 RunAtLoginToggleCommand = CommandWrapper.Create<bool>(RunAtLoginCommandExecuted,  Observable.Return(startupManager?.IsReady ?? false));
             }
             catch (Exception e)
@@ -169,6 +186,7 @@ namespace MicSwitch.MainWindow.ViewModels
             ExitAppCommand = CommandWrapper.Create(ExitAppCommandExecuted);
             ShowAppCommand = CommandWrapper.Create(ShowAppCommandExecuted);
             OpenAppDataDirectoryCommand = CommandWrapper.Create(OpenAppDataDirectory);
+            OpenUriCommand = CommandWrapper.Create<object>(OpenUriCommandExecuted);
             ResetOverlayPositionCommand = CommandWrapper.Create(ResetOverlayPositionCommandExecuted);
             RunAtLoginToggleCommand = CommandWrapper.Create<bool>(RunAtLoginCommandExecuted, startupManager.WhenAnyValue(x => x.IsReady));
             SelectMicrophoneIconCommand = CommandWrapper.Create(SelectMicrophoneIconCommandExecuted);
@@ -192,6 +210,31 @@ namespace MicSwitch.MainWindow.ViewModels
             configProvider.ListenTo(x => x.MinimizeOnClose)
                 .ObserveOn(uiScheduler)
                 .SubscribeSafe(x => MinimizeOnClose = x, Log.HandleException)
+                .AddTo(Anchors);
+            
+            configProvider.ListenTo(x => x.CornerIndicatorEnabled)
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(x => CornerIndicatorEnabled = x, Log.HandleException)
+                .AddTo(Anchors);
+            
+            configProvider.ListenTo(x => x.CornerIndicatorOnlyWhenInUse)
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(x => CornerIndicatorOnlyWhenInUse = x, Log.HandleException)
+                .AddTo(Anchors);
+            
+            configProvider.ListenTo(x => x.CornerIndicatorOpacity)
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(x => CornerIndicatorOpacity = x, Log.HandleException)
+                .AddTo(Anchors);
+
+            configProvider.ListenTo(x => x.CornerIndicatorSize)
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(x => CornerIndicatorSize = x, Log.HandleException)
+                .AddTo(Anchors);
+
+            configProvider.ListenTo(x => x.CornerIndicatorLocked)
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(x => CornerIndicatorLocked = x, Log.HandleException)
                 .AddTo(Anchors);
             
             configProvider.ListenTo(x => x.OutputDeviceId)
@@ -219,7 +262,18 @@ namespace MicSwitch.MainWindow.ViewModels
                         {
                             Log.Debug($"StartMinimized option is not active - showing window as Normal, current state: {WindowState}");
                             StartMinimized = false;
-                            viewController.Show();
+                            WindowState = WindowState.Normal;
+                            try
+                            {
+                                viewController.Show();
+                            }
+                            catch (Exception e)
+                            {
+                                // Bringing the window to the foreground can be denied by Windows
+                                // (for example when the current foreground window is elevated).
+                                // The window is already visible in that case, so this is not fatal.
+                                Log.Warn("Failed to bring the main window to the foreground", e);
+                            }
                         }
                     }, Log.HandleUiException)
                 .AddTo(Anchors);
@@ -234,7 +288,12 @@ namespace MicSwitch.MainWindow.ViewModels
                     this.ObservableForProperty(x => x.Top, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.Left, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.AudioNotificationVolume, skipInitial: true).ToUnit(),
-                    this.ObservableForProperty(x => x.StartMinimized, skipInitial: true).ToUnit())
+                    this.ObservableForProperty(x => x.StartMinimized, skipInitial: true).ToUnit(),
+                    this.ObservableForProperty(x => x.CornerIndicatorEnabled, skipInitial: true).ToUnit(),
+                    this.ObservableForProperty(x => x.CornerIndicatorOnlyWhenInUse, skipInitial: true).ToUnit(),
+                    this.ObservableForProperty(x => x.CornerIndicatorSize, skipInitial: true).ToUnit(),
+                    this.ObservableForProperty(x => x.CornerIndicatorLocked, skipInitial: true).ToUnit(),
+                    this.ObservableForProperty(x => x.CornerIndicatorOpacity, skipInitial: true).ToUnit())
                 .Throttle(ConfigThrottlingTimeout)
                 .ObserveOn(uiScheduler)
                 .SubscribeSafe(() =>
@@ -244,6 +303,11 @@ namespace MicSwitch.MainWindow.ViewModels
                     config.NotificationVolume = AudioNotificationVolume;
                     config.StartMinimized = StartMinimized;
                     config.MinimizeOnClose = MinimizeOnClose;
+                    config.CornerIndicatorEnabled = CornerIndicatorEnabled;
+                    config.CornerIndicatorOnlyWhenInUse = CornerIndicatorOnlyWhenInUse;
+                    config.CornerIndicatorSize = CornerIndicatorSize;
+                    config.CornerIndicatorLocked = CornerIndicatorLocked;
+                    config.CornerIndicatorOpacity = CornerIndicatorOpacity;
                     config.OutputDeviceId = waveOutDeviceSelector.SelectedItem?.Id;
                     config.MainWindowBounds = new Rect(Left, Top, Width, Height);
                     configProvider.Save(config);
@@ -317,6 +381,8 @@ namespace MicSwitch.MainWindow.ViewModels
 
         public CommandWrapper OpenAppDataDirectoryCommand { get; }
 
+        public CommandWrapper OpenUriCommand { get; }
+
         public CommandWrapper RunAtLoginToggleCommand { get; }
 
         public IMicSwitchOverlayViewModel Overlay { get; }
@@ -357,6 +423,16 @@ namespace MicSwitch.MainWindow.ViewModels
 
         public bool MinimizeOnClose { get; set; }
 
+        public bool CornerIndicatorEnabled { get; set; }
+
+        public bool CornerIndicatorOnlyWhenInUse { get; set; }
+
+        public double CornerIndicatorSize { get; set; } = 52;
+
+        public bool CornerIndicatorLocked { get; set; } = true;
+
+        public double CornerIndicatorOpacity { get; set; } = 1.0;
+
         public Visibility TrayIconVisibility { get; set; }
 
         public bool ShowInTaskbar { get; set; }
@@ -388,8 +464,6 @@ namespace MicSwitch.MainWindow.ViewModels
         public TwoStateNotification AudioNotification => audioNotificationSource.Value;
 
         public float AudioNotificationVolume { get; set; }
-
-        public IApplicationUpdaterViewModel ApplicationUpdater { get; }
 
         public bool IsDebugMode => appArguments.IsDebugMode;
         
@@ -473,27 +547,42 @@ namespace MicSwitch.MainWindow.ViewModels
 
         private async Task RunAtLoginCommandExecuted(bool runAtLogin)
         {
-            if (runAtLogin)
+            try
             {
-                if (!startupManager.Register())
+                if (startupManager == null)
                 {
-                    Log.Warn("Failed to add application to Auto-start");
+                    Log.Warn("Startup manager is not available");
+                    return;
+                }
+
+                if (runAtLogin)
+                {
+                    if (!startupManager.Register())
+                    {
+                        Log.Warn("Failed to add application to Auto-start");
+                    }
+                    else
+                    {
+                        Log.Info($"Application successfully added to Auto-start");
+                        StartupShortcutService.Ensure(startupTaskName, executablePath);
+                    }
                 }
                 else
                 {
-                    Log.Info($"Application successfully added to Auto-start");
+                    if (!startupManager.Unregister())
+                    {
+                        Log.Warn("Failed to remove application from Auto-start");
+                    }
+                    else
+                    {
+                        Log.Info("Application successfully removed from Auto-start");
+                        StartupShortcutService.Remove(startupTaskName);
+                    }
                 }
             }
-            else
+            catch (Exception e)
             {
-                if (!startupManager.Unregister())
-                {
-                    Log.Warn("Failed to remove application from Auto-start");
-                }
-                else
-                {
-                    Log.Info("Application successfully removed from Auto-start");
-                }
+                Log.Warn("Failed to toggle Auto-start", e);
             }
         }
 
@@ -508,19 +597,27 @@ namespace MicSwitch.MainWindow.ViewModels
             await Task.Run(() => Process.Start(ExplorerExecutablePath, appArguments.AppDataDirectory));
         }
 
+        private void OpenUriCommandExecuted(object parameter)
+        {
+            if (parameter is string uri && !string.IsNullOrWhiteSpace(uri))
+            {
+                Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            }
+        }
+
         private async Task AddSoundCommandExecuted()
         {
             Log.Info($"Showing OpenFileDialog to user");
 
             var op = new OpenFileDialog
             {
-                Title = "Select an image", 
+                Title = "选择提示音", 
                 InitialDirectory = !string.IsNullOrEmpty(LastOpenedDirectory) && Directory.Exists(LastOpenedDirectory) 
                     ? LastOpenedDirectory
                     : Environment.GetFolderPath(Environment.SpecialFolder.CommonMusic),
                 CheckPathExists = true,
                 Multiselect = false,
-                Filter = "All supported sound files|*.wav;*.mp3|All files|*.*"
+                Filter = "支持的音频文件|*.wav;*.mp3|所有文件|*.*"
             };
 
             if (op.ShowDialog() != true)
@@ -541,13 +638,13 @@ namespace MicSwitch.MainWindow.ViewModels
             var initialDirectory = string.Empty;
             var op = new OpenFileDialog
             {
-                Title = "Select an icon", 
+                Title = "选择图标", 
                 InitialDirectory = !string.IsNullOrEmpty(initialDirectory) && Directory.Exists(initialDirectory) 
                     ? initialDirectory
                     : Environment.GetFolderPath(Environment.SpecialFolder.CommonPictures),
                 CheckPathExists = true,
                 Multiselect = false,
-                Filter = "All supported graphics|*.jpg;*.jpeg;*.png;*.bmp;*.gif|All files|*.*"
+                Filter = "支持的图片|*.jpg;*.jpeg;*.png;*.bmp;*.gif|所有文件|*.*"
             };
 
             if (op.ShowDialog() != true)

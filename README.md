@@ -1,3 +1,8 @@
+> **Personal fork:** this repository is an experimental fork of
+> [iXab3r/MicSwitch](https://github.com/iXab3r/MicSwitch), not an official
+> release. See [FORK.md](FORK.md) for the fork changes, build notes and the
+> upstream licensing status.
+
 ![](https://img.shields.io/github/release-date/iXab3r/MicSwitch.svg) ![](https://img.shields.io/github/downloads/iXab3r/MicSwitch/total.svg) ![](https://img.shields.io/github/last-commit/iXab3r/MicSwitch.svg)
 [![Discord Chat](https://img.shields.io/discord/513749321162686471.svg)](https://discord.gg/BExRm22)  
 

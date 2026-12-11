@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Windows;
 using MicSwitch.MainWindow.Models;
 using Newtonsoft.Json;
@@ -19,7 +19,27 @@ namespace MicSwitch.Modularity
         public string OutputDeviceId { get; set; }
         
         public bool MinimizeOnClose { get; set; } = true;
-        
+
+        public bool CornerIndicatorEnabled { get; set; } = true;
+
+        public bool CornerIndicatorOnlyWhenInUse { get; set; } = true;
+
+        public double CornerIndicatorMargin { get; set; } = 12;
+
+        /// <summary>Overall size of the corner microphone indicator, in DIPs.</summary>
+        public double CornerIndicatorSize { get; set; } = 52;
+
+        /// <summary>When true the corner indicator is click-through and cannot be moved.</summary>
+        public bool CornerIndicatorLocked { get; set; } = true;
+
+        /// <summary>Top-left screen position in DIPs. Null falls back to CornerIndicatorMargin.</summary>
+        public double? CornerIndicatorX { get; set; }
+
+        /// <summary>Top-left screen position in DIPs. Null falls back to CornerIndicatorMargin.</summary>
+        public double? CornerIndicatorY { get; set; }
+
+        public double CornerIndicatorOpacity { get; set; } = 1.0;
+
         public bool VolumeControlEnabled { get; set; } = false;
         
         public float? Volume { get; set; }

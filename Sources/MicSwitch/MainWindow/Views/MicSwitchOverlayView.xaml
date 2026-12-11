@@ -38,7 +38,7 @@
                             <DockPanel Margin="0,3" LastChildFill="True">
                                 <TextBlock DockPanel.Dock="Left" MinWidth="50"
                                            TextAlignment="Right"
-                                           Text="Opacity:" />
+                                           Text="不透明度：" />
                                 <Slider DockPanel.Dock="Left"
                                         Value="{Binding Opacity}"
                                         Minimum="0.1"
@@ -47,7 +47,7 @@
                                         Margin="5,0"
                                         Maximum="1" />
                             </DockPanel>
-                            <eye:ButtonEx Content="Lock overlay"
+                            <eye:ButtonEx Content="锁定悬浮窗"
                                           Foreground="{StaticResource OverlayForegroundBrushKey}"
                                           Command="{Binding LockWindowCommand}" />
                         </st:StackPanel>

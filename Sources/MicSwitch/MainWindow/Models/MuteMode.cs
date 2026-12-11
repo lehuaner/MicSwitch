@@ -7,11 +7,11 @@ namespace MicSwitch.MainWindow.Models
     [JsonConverter(typeof(StringEnumConverter))]
     internal enum MuteMode
     {
-        [Description("Toggle Mute state on Hotkey press")]
+        [Description("按下热键时切换静音状态")]
         ToggleMute,
-        [Description("Unmute microphone while Hotkey is held")]
+        [Description("按住热键时取消静音")]
         PushToTalk,
-        [Description("Mute microphone while Hotkey is held")]
+        [Description("按住热键时静音")]
         PushToMute
     }
 }

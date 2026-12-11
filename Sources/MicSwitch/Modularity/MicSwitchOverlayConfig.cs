@@ -15,7 +15,7 @@ namespace MicSwitch.Modularity
 
         public float OverlayOpacity { get; set; }
         
-        public OverlayVisibilityMode OverlayVisibilityMode { get; set; } = OverlayVisibilityMode.Always;
+        public OverlayVisibilityMode OverlayVisibilityMode { get; set; } = OverlayVisibilityMode.Never;
         
         public byte[] MutedMicrophoneIcon { get; set; }
         

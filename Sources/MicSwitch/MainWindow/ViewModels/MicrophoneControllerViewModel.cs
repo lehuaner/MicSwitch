@@ -1,4 +1,4 @@
-﻿using AutoCompleteTextBox.Editors;
+using AutoCompleteTextBox.Editors;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using MicSwitch.Services;
@@ -27,12 +27,12 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler) : base(deviceProvider, deviceControllerFactory.Create(deviceProvider), hotkeyTrackerFactory, hotkeyEditorFactory, hotkeyConfigProvider, uiScheduler)
     {
         this.configProvider = configProvider;
-        Hotkey = PrepareHotkey("Mute/Un-mute microphone", x => x.Hotkey, (config, hotkeyConfig) => config.Hotkey = hotkeyConfig);
-        HotkeyToggle = PrepareHotkey("Toggle microphone state", x => x.HotkeyForToggle, (config, hotkeyConfig) => config.HotkeyForToggle = hotkeyConfig);
-        HotkeyMute = PrepareHotkey("Mute microphone", x => x.HotkeyForMute, (config, hotkeyConfig) => config.HotkeyForMute = hotkeyConfig);
-        HotkeyUnmute = PrepareHotkey("Un-mute microphone", x => x.HotkeyForUnmute, (config, hotkeyConfig) => config.HotkeyForUnmute = hotkeyConfig);
-        HotkeyPushToMute = PrepareHotkey("Push-To-Mute", x => x.HotkeyForPushToMute, (config, hotkeyConfig) => config.HotkeyForPushToMute = hotkeyConfig);
-        HotkeyPushToTalk = PrepareHotkey("Push-To-Talk", x => x.HotkeyForPushToTalk, (config, hotkeyConfig) => config.HotkeyForPushToTalk = hotkeyConfig);
+        Hotkey = PrepareHotkey("静音/取消静音麦克风", x => x.Hotkey, (config, hotkeyConfig) => config.Hotkey = hotkeyConfig);
+        HotkeyToggle = PrepareHotkey("切换麦克风状态", x => x.HotkeyForToggle, (config, hotkeyConfig) => config.HotkeyForToggle = hotkeyConfig);
+        HotkeyMute = PrepareHotkey("静音麦克风", x => x.HotkeyForMute, (config, hotkeyConfig) => config.HotkeyForMute = hotkeyConfig);
+        HotkeyUnmute = PrepareHotkey("取消静音麦克风", x => x.HotkeyForUnmute, (config, hotkeyConfig) => config.HotkeyForUnmute = hotkeyConfig);
+        HotkeyPushToMute = PrepareHotkey("按住静音", x => x.HotkeyForPushToMute, (config, hotkeyConfig) => config.HotkeyForPushToMute = hotkeyConfig);
+        HotkeyPushToTalk = PrepareHotkey("按住说话", x => x.HotkeyForPushToTalk, (config, hotkeyConfig) => config.HotkeyForPushToTalk = hotkeyConfig);
          
         PrepareTracker(HotkeyMode.Click, HotkeyToggle)
             .ObservableForProperty(x => x.IsActive, skipInitial: true)
@@ -137,22 +137,19 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         hotkeyTracker
             .WhenAnyValue(x => x.IsActive)
             .Skip(1)
-            .SubscribeSafe(async isActive =>
+            .SubscribeSafe(isActive => HandleHotkeyActivation(isActive), Log.HandleUiException)
+            .AddTo(Anchors);
+
+        Observable.FromEventPattern(
+                h => hotkeyTracker.HotkeyPressed += h,
+                h => hotkeyTracker.HotkeyPressed -= h)
+            .ObserveOn(uiScheduler)
+            .SubscribeSafe(_ =>
             {
-                Log.Debug($"Handling hotkey press (isActive: {isActive}), mute mode: {MuteMode}");
-                switch (MuteMode)
+                if (MuteMode == MuteMode.ToggleMute)
                 {
-                    case MuteMode.PushToTalk:
-                        Controller.Mute = !isActive;
-                        break;
-                    case MuteMode.PushToMute:
-                        Controller.Mute = isActive;
-                        break;
-                    case MuteMode.ToggleMute:
-                        Controller.Mute = !Controller.Mute;
-                        break;
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(MuteMode), MuteMode, @"Unsupported mute mode");
+                    Log.Debug($"Native hotkey pressed, toggling microphone: {Controller}");
+                    Controller.Mute = !Controller.Mute;
                 }
             }, Log.HandleUiException)
             .AddTo(Anchors);
@@ -215,6 +212,25 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             })
             .AddTo(Anchors);
         Binder.Attach(this).AddTo(Anchors);
+    }
+
+    private void HandleHotkeyActivation(bool isActive)
+    {
+        Log.Debug($"Handling hotkey press (isActive: {isActive}), mute mode: {MuteMode}");
+        switch (MuteMode)
+        {
+            case MuteMode.PushToTalk:
+                Controller.Mute = !isActive;
+                break;
+            case MuteMode.PushToMute:
+                Controller.Mute = isActive;
+                break;
+            case MuteMode.ToggleMute:
+                Controller.Mute = !Controller.Mute;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(MuteMode), MuteMode, @"Unsupported mute mode");
+        }
     }
 
     public MuteMode MuteMode { get; set; }
