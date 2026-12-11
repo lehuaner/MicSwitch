@@ -48,7 +48,8 @@ The executable is written to `Sources/bin/MicSwitch.exe`.
 
 The Windows installer is built with Inno Setup 6. It bundles a self-contained
 `win-x64` .NET 6 runtime, so the target machine does not need a separate .NET
-installation.
+installation. The installer's optional **开机自动启动** task is enabled by
+default and creates a Task Scheduler entry plus a Startup-folder shortcut.
 
 ```powershell
 # From the repository root, with Inno Setup 6 installed:
@@ -56,5 +57,7 @@ powershell -ExecutionPolicy Bypass -File installer/build-installer.ps1
 ```
 
 The installer is written to
-`artifacts/installer/MicSwitch-Setup-1.0.253-custom-x64.exe`.
+`artifacts/installer/MicSwitch-Setup-1.0.253-custom.1-x64.exe`.
 
+For a silent install with startup enabled, pass `/TASKS=startup` to the
+installer.

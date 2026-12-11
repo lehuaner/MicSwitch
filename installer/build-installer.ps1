@@ -40,4 +40,5 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup compile failed with exit code $LASTEXITCODE"
 }
 
-Write-Host "Installer: $(Join-Path $repo 'artifacts\installer\MicSwitch-Setup-1.0.253-custom-x64.exe')"
+Write-Host "Installer: $(Join-Path $repo 'artifacts\installer\MicSwitch-Setup-1.0.253-custom.1-x64.exe')"
+
